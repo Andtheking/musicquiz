@@ -8,24 +8,31 @@ from utils.answerMessage import rispondi
 from utils.log import log
 
 
-async def setLastFmUser(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def setListenBrainzUser(update: Update, context: ContextTypes.DEFAULT_TYPE):
     groups = context.match.groupdict()
     username = (groups.get('username') or "").strip()
     if not username:
-        await rispondi(update.effective_message, "Il comando è `/setLastFm <username_lastfm>`.", parse_mode=ParseMode.MARKDOWN)
+        await rispondi(
+            update.effective_message,
+            "Il comando è `/setListenBrainz <username_listenbrainz>`.",
+            parse_mode=ParseMode.MARKDOWN,
+        )
         return
 
     dbU: Utente = Utente.get_by_id(update.effective_user.id)
-    old_username = dbU.lastfm
-    dbU.lastfm = username
+    old_username = dbU.listenbrainz
+    dbU.listenbrainz = username
     dbU.save()
 
     log(
-        f"[Last.fm] Utente {update.effective_user.name} ({update.effective_user.id}) "
-        f"ha impostato il profilo Last.fm: '{username}' (precedente: '{old_username}').",
+        f"[ListenBrainz] Utente {update.effective_user.name} ({update.effective_user.id}) "
+        f"ha impostato il profilo ListenBrainz: '{username}' (precedente: '{old_username}').",
         send_with_bot=True,
     )
     await rispondi(
         update.effective_message,
-        f"Hai impostato correttamente \"{username}\" come profilo LastFM (Se hai sbagliato profilo, il bot ignorerà il tuo profilo nell'inoltro dei quiz)",
+        f"Hai impostato correttamente \"{username}\" come profilo ListenBrainz (Se hai sbagliato profilo, il bot ignorerà il tuo profilo nell'inoltro dei quiz)",
     )
+
+
+setLastFmUser = setListenBrainzUser

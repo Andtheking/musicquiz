@@ -6,7 +6,7 @@ from telegram.ext import ContextTypes
 
 from jobs.sendQuiz import time_limit
 from models.models import Chat
-from music import Main
+from music import fetch_quiz_track
 from utils.answerMessage import rispondi
 from utils.log import log
 
@@ -23,11 +23,20 @@ def _cancel_quiz_job(context: ContextTypes.DEFAULT_TYPE, job_id):
         pass
 
 
+def _user_facing_fetch_error(error_reason: str | None) -> str:
+    reason = error_reason or ""
+    if "HTTP 404" in reason:
+        return "Non ho trovato un account ListenBrainz con quel nome."
+    if "Nessun ascolto recente" in reason:
+        return "Non ho trovato ascolti recenti su questo profilo ListenBrainz."
+    return "Si è verificato un problema nel recuperare la canzone da ListenBrainz. Riprova più tardi!"
+
+
 async def startGuess_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     groups = context.match.groupdict()
     username = (groups.get('username') or "").strip()
     if not username:
-        await rispondi(update.effective_message, "Il comando è `/startGuess <username_lastfm>`.", parse_mode=ParseMode.MARKDOWN)
+        await rispondi(update.effective_message, "Il comando è `/startGuess <username_listenbrainz>`.", parse_mode=ParseMode.MARKDOWN)
         return
 
     chat_db: Chat = Chat.get_by_id(update.effective_chat.id)
@@ -53,13 +62,16 @@ async def startGuess_task(update: Update, context: ContextTypes.DEFAULT_TYPE, us
     try:
         mex = await rispondi(update.effective_message, "⏳")
 
-        r = await Main(username)
+        r, error_reason = await fetch_quiz_track(username)
         if r is None:
             log(
-                f"[startGuess] Fetch fallito per profilo '{username}' nella chat {chat_db.title} ({chat_db.id}).",
+                f"[startGuess] Fetch fallito per profilo '{username}' nella chat {chat_db.title} ({chat_db.id}): {error_reason}",
                 tipo="warning",
             )
-            await rispondi(update.effective_message, "Non ho trovato un account last.fm con quel nome (o non ha tracce recenti disponibili).")
+            await rispondi(
+                update.effective_message,
+                _user_facing_fetch_error(error_reason),
+            )
             try:
                 await mex.delete()
             except Exception:

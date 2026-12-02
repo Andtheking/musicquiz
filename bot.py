@@ -7,7 +7,7 @@ import re
 from commands.admin import addAdmin, removeAdmin
 from commands.autoQuiz import switchQuizMode
 from commands.doAlways import middleware
-from commands.fmuser import setLastFmUser
+from commands.fmuser import setListenBrainzUser
 from commands.guess import startGuess_command, stopGuess_command
 from commands.points import getClassifica, getOtherPoints, getPoints
 from config import config
@@ -30,7 +30,7 @@ async def help(update: Update, context: ContextTypes.DEFAULT_TYPE): # /help
 2 punti se si indovina una canzone di un profilo altrui, 1 punto se si indovina una propria canzone.
 Il comando /startGuess rimarrà attivo, ma non darà punti.
 
-Per aggiungere i vostri profili dai possibili random /setLastFm NomeUtente""")
+Per aggiungere i vostri profili dai possibili random /setListenBrainz NomeUtente""")
 
 # Segnala quando il bot crasha, con motivo del crash
 async def error(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -63,7 +63,8 @@ def main():
         "removeAdmin": MessageHandler(message_handler_as_command('removeAdmin','(?P<candidate>.+)?'), middleware(removeAdmin)),
         "startGuess": MessageHandler(message_handler_as_command('startGuess','(?P<username>.+)?'), middleware(startGuess_command)),
         "stopGuess": MessageHandler(message_handler_as_command('stopGuess'), middleware(stopGuess_command)),
-        "setLastFmUser": MessageHandler(message_handler_as_command('setLastFm',"(?P<username>.+)?"), middleware(setLastFmUser)),
+        "setListenBrainzUser": MessageHandler(message_handler_as_command('setListenBrainz',"(?P<username>.+)?"), middleware(setListenBrainzUser)),
+        "setLastFmUser": MessageHandler(message_handler_as_command('setLastFm',"(?P<username>.+)?"), middleware(setListenBrainzUser)),
         "points": MessageHandler(message_handler_as_command('points'), middleware(getPoints)),
         "points2": MessageHandler(message_handler_as_command('points',"(?P<username>.+)?"), middleware(getOtherPoints)),
         "classifica": MessageHandler(message_handler_as_command('classifica'), middleware(getClassifica)),

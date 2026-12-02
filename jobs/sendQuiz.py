@@ -7,7 +7,7 @@ from telegram.ext import ContextTypes
 
 from config import *
 from models.models import Chat, ChatUserPoints, Utente
-from music import Main
+from music import fetch_quiz_track
 from utils.log import log
 
 
@@ -40,7 +40,7 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
                 Utente
                 .select()
                 .join(ChatUserPoints)
-                .where((Utente.lastfm != None) & (ChatUserPoints.chat == chat) & (Utente.id.not_in(wrong)))
+                .where((Utente.listenbrainz != None) & (ChatUserPoints.chat == chat) & (Utente.id.not_in(wrong)))
                 .order_by(fn.RANDOM())
                 .limit(1)
                 .get_or_none()
@@ -48,7 +48,7 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
 
             if chat_user is None:
                 log(
-                    f"[AutoQuiz] Nessun profilo Last.fm valido disponibile per la chat {chat.title} ({chat.id}) "
+                    f"[AutoQuiz] Nessun profilo ListenBrainz valido disponibile per la chat {chat.title} ({chat.id}) "
                     f"(profili falliti in questo giro: {len(wrong)}).",
                     tipo="warning",
                 )
@@ -63,17 +63,17 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
 
             log(
                 f"[AutoQuiz] Chat {chat.title} ({chat.id}): tentativo fetch per utente "
-                f"{chat_user.username} ({chat_user.id}), profilo Last.fm '{chat_user.lastfm}'."
+                f"{chat_user.username} ({chat_user.id}), profilo ListenBrainz '{chat_user.listenbrainz}'."
             )
 
             async with sem:
                 mex = await context.bot.send_message(chat_id=chat.id, text="⏳")
-                r = await Main(chat_user.lastfm)
+                r, error_reason = await fetch_quiz_track(chat_user.listenbrainz)
 
                 if r is None:
                     log(
-                        f"[AutoQuiz] Fetch fallito per profilo '{chat_user.lastfm}' "
-                        f"(utente {chat_user.username}, chat {chat.title} ({chat.id})). Escluso da questo giro.",
+                        f"[AutoQuiz] Fetch fallito per profilo '{chat_user.listenbrainz}' "
+                        f"(utente {chat_user.username}, chat {chat.title} ({chat.id})): {error_reason}. Escluso da questo giro.",
                         tipo="warning",
                     )
                     wrong.append(chat_user.id)
@@ -118,14 +118,14 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
         chat.points = True
         chat.solution_title = '\n'.join(track[0])
         chat.solution_artist = '\n'.join(track[1])
-        chat.guessing_from_who = chat_user.lastfm
+        chat.guessing_from_who = chat_user.listenbrainz
         chat.job_id = context.job_queue.run_once(callback=time_limit, when=10*60, chat_id=chat.id, data=chat.id).job.id
 
         async with sem:
             chat.save()
 
         log(
-            f"[AutoQuiz] Quiz inviato nella chat {chat.title} ({chat.id}) dal profilo '{chat_user.lastfm}'."
+            f"[AutoQuiz] Quiz inviato nella chat {chat.title} ({chat.id}) dal profilo '{chat_user.listenbrainz}'."
         )
     except Exception as e:
         log(

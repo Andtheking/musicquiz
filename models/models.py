@@ -14,11 +14,11 @@ class Utente(BaseModel):
     id = IntegerField(primary_key=True)
     username = TextField(null=True)
     admin = BooleanField(default=False)
-    lastfm = TextField(null=True)
+    listenbrainz = TextField(null=True)
     
 class UtenteFmGuess(BaseModel):
     utente = ForeignKeyField(Utente)
-    lastfm = TextField()
+    listenbrainz = TextField()
     when = DateTimeField()
     
 class Chat(BaseModel):
@@ -68,6 +68,15 @@ def alter_column(tabella: str, colonna: str, tipo: Field):
 # 2. Copiare i dati nella nuova tabella.
 # 3. Rimuovere la vecchia tabella.
 
+def _migrate_lastfm_to_listenbrainz():
+    with db.atomic():
+        for table_name in ("utente", "utentefmguess"):
+            cols = {row[1] for row in db.execute_sql(f"PRAGMA table_info({table_name})").fetchall()}
+            if "lastfm" in cols and "listenbrainz" not in cols:
+                db.execute_sql(f"ALTER TABLE {table_name} RENAME COLUMN lastfm TO listenbrainz")
+
+
+_migrate_lastfm_to_listenbrainz()
 db.create_tables([Utente, UtenteFmGuess, Chat, ChatUserPoints], safe=True)
 
 if __name__ == '__main__':

@@ -63,6 +63,18 @@ def _format_traceback(exc_info: bool | BaseException | None) -> str:
     return ""
 
 
+def _format_exception_summary(exc: BaseException) -> str:
+    parts = []
+    seen = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        msg = str(cur).strip()
+        parts.append(f"{type(cur).__name__}: {msg}" if msg else type(cur).__name__)
+        cur = cur.__cause__ or cur.__context__
+    return " <- ".join(parts)
+
+
 def log(
     message: str,
     send_with_bot: bool = False,
@@ -90,7 +102,7 @@ def log(
     if send_with_bot and config.CANALE_LOG is not None:
         message_for_bot = f"[{caller}] {message}"
         if isinstance(exc_info, BaseException):
-            message_for_bot += f"\n{type(exc_info).__name__}: {exc_info}"
+            message_for_bot += "\n" + _format_exception_summary(exc_info)
         log_queue = fromJSONFile(LOGQUEUE_PATH)
         log_queue.append(f"#{level_label}\n" + message_for_bot)
         toJSONFile(LOGQUEUE_PATH, log_queue)

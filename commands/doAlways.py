@@ -70,16 +70,16 @@ def middleware(next = None):
                     points_string = ""
                     if db_chat.points:
                         if db_chat.automatic_quiz: # Se è un quiz di quelli automatici dai 2 se è altrui o 1 se è propria
-                            other = db_user.lastfm != db_chat.guessing_from_who
+                            other = db_user.listenbrainz != db_chat.guessing_from_who
                             punti_guadagnati = (2 if other else 1)
                             cup.points += punti_guadagnati
                             points_string = f"Hai ottenuto {punti_guadagnati} punt" + ("i perché il profilo non era tuo" if other else "o perché il profilo era tuo") + "."
                             cup.save()
-                        else: # Se è un quiz richiesto dai 1 punto ogni 2 ore per ogni profilo lastfm diverso
+                        else: # Se è un quiz richiesto dai 1 punto ogni 2 ore per ogni profilo ListenBrainz diverso
                             ufg: UtenteFmGuess = (
                                 UtenteFmGuess
                                 .select()
-                                .where(((UtenteFmGuess.utente == user.id) & (UtenteFmGuess.lastfm == str(db_chat.guessing_from_who).lower())))
+                                .where(((UtenteFmGuess.utente == user.id) & (UtenteFmGuess.listenbrainz == str(db_chat.guessing_from_who).lower())))
                                 .first()
                             )
                             
@@ -89,7 +89,7 @@ def middleware(next = None):
                                 if (not ufg):
                                     ufg = UtenteFmGuess()
                                     ufg.utente = cup.user
-                                    ufg.lastfm = str(db_chat.guessing_from_who).lower()
+                                    ufg.listenbrainz = str(db_chat.guessing_from_who).lower()
                                 ufg.when = datetime.now()
                                 
                                 cup.points += punti_guadagnati
