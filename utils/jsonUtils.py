@@ -6,6 +6,9 @@ semScrittura = Semaphore(1)
 sem = Semaphore(1)
 
 def toJSONFile(file: str, obj):
+    parent = os.path.dirname(file)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     semScrittura.acquire()
     with open(file,"w",encoding="utf8") as f:
         f.write(jsonpickle.encode(obj))
@@ -31,6 +34,9 @@ def fromJSONFile(file: str, ifFileEmpty = "[]"):
     
     
     if not os.path.exists(file):
+        parent = os.path.dirname(file)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         open(file,"w",encoding="utf8").close()
     
     with open(file,"r",encoding="utf8") as f:
@@ -46,5 +52,13 @@ def fromJSONFile(file: str, ifFileEmpty = "[]"):
     return thing
 
 
+_DEFAULT_CONFIG_JSON = '{"db_path":"secret/Database.db","test":true,"enabled_groups":[],"BOT_ADMINS":[]}'
+
+
 def load_configs():
-    return fromJSONFile('secret/utils.json')
+    if os.path.exists('secret/default_utils.json'):
+        with open('secret/default_utils.json', 'r', encoding='utf8') as f:
+            fallback = f.read() or _DEFAULT_CONFIG_JSON
+    else:
+        fallback = _DEFAULT_CONFIG_JSON
+    return fromJSONFile('secret/utils.json', ifFileEmpty=fallback)

@@ -34,7 +34,12 @@ Per aggiungere i vostri profili dai possibili random /setLastFm NomeUtente""")
 
 # Segnala quando il bot crasha, con motivo del crash
 async def error(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    log(f'Update "{update}" caused error "{context.error}"',context.bot, "error")
+    log(
+        f'Update "{update}" caused error "{context.error}"',
+        send_with_bot=True,
+        tipo="error",
+        exc_info=context.error,
+    )
 
 def cancel(action: str): 
     async def thing(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -94,7 +99,7 @@ def main():
         first=first_quiz
     )
 
-    print(f"Primo quiz: {first_quiz}")
+    log(f"Primo quiz automatico schedulato per: {first_quiz}")
     
     application.run_polling()
     

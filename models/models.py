@@ -1,7 +1,9 @@
+import os
 from peewee import *
 from playhouse.migrate import SqliteMigrator, migrate
 
 # Connettiamo al database SQLite
+os.makedirs('secret', exist_ok=True)
 db = SqliteDatabase('secret/Database.db')
 
 class BaseModel(Model):
@@ -65,7 +67,9 @@ def alter_column(tabella: str, colonna: str, tipo: Field):
 # 1. Creare una nuova tabella senza la colonna.
 # 2. Copiare i dati nella nuova tabella.
 # 3. Rimuovere la vecchia tabella.
-        
+
+db.create_tables([Utente, UtenteFmGuess, Chat, ChatUserPoints], safe=True)
+
 if __name__ == '__main__':
     # alter_column('chat', 'automatic_quizzes',BooleanField(null=False, default=False))
     # db.create_tables([UtenteFmGuess])
