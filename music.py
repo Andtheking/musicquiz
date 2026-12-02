@@ -8,7 +8,6 @@ from urllib.parse import quote
 
 import pykakasi
 import requests
-import spotipy
 import yt_dlp
 from pydub import AudioSegment
 from ytmusicapi import YTMusic
@@ -18,13 +17,6 @@ from utils.log import log
 
 load_env()
 
-sp = spotipy.Spotify(auth_manager=spotipy.SpotifyOAuth(
-    client_id=os.getenv("SPOTIFY_CLIENT_ID"),
-    client_secret=os.getenv("SPOTIFY_CLIENT_SECRET"),
-    redirect_uri="http://localhost:5500/callback",
-    scope=None
-))
-PLAYLIST_ID = "37i9dQZEVXbIQnj7RRhdSX"
 LISTENBRAINZ_API_BASE = "https://api.listenbrainz.org/1"
 
 _LISTENBRAINZ_HTTP_ERROR_HINTS = {
@@ -56,18 +48,6 @@ def similar(a, b):
 def search_youtube_music(track_name, track_artist, yt: YTMusic):
     query = f"{track_name} {track_artist}"
     return yt.search(query, limit=4)
-
-
-def random_from_top50_spotify():
-    results = sp.playlist(PLAYLIST_ID)
-    if results['items']:
-        tracks = results['items']
-        random_track_item = random.choice(tracks)
-        track_name = random_track_item['track']['name']
-        artist_name = random_track_item['track']['artists'][0]['name']
-        log(f"[Spotify] Canzone casuale dalla Top 50 Italia: {track_name} - {artist_name}")
-    else:
-        log("[Spotify] Non ci sono tracce nella playlist Top 50 Italia.", tipo="warning")
 
 
 def _extract_lb_error_details(resp: requests.Response) -> str:
