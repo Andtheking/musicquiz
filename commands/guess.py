@@ -5,7 +5,7 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from jobs.sendQuiz import time_limit
-from models.models import Chat
+from models.models import Chat, Utente
 from music import fetch_quiz_track
 from utils.answerMessage import rispondi
 from utils.log import log
@@ -35,8 +35,17 @@ def _user_facing_fetch_error(error_reason: str | None) -> str:
 async def startGuess_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     groups = context.match.groupdict()
     username = (groups.get('username') or "").strip()
+    if not username and update.effective_user is not None:
+        db_user: Utente | None = Utente.get_or_none(Utente.id == update.effective_user.id)
+        if db_user and db_user.listenbrainz:
+            username = db_user.listenbrainz.strip()
+
     if not username:
-        await rispondi(update.effective_message, "Il comando è `/startGuess <username_listenbrainz>`.", parse_mode=ParseMode.MARKDOWN)
+        await rispondi(
+            update.effective_message,
+            "Non hai un profilo ListenBrainz collegato! Usa `/startGuess <username_listenbrainz>` oppure collegalo con `/setListenBrainz <username_listenbrainz>`.",
+            parse_mode=ParseMode.MARKDOWN,
+        )
         return
 
     chat_db: Chat = Chat.get_by_id(update.effective_chat.id)
