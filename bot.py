@@ -30,6 +30,7 @@ async def help(update: Update, context: ContextTypes.DEFAULT_TYPE): # /help
 2 punti se si indovina una canzone di un profilo altrui, 1 punto se si indovina una propria canzone.
 Il comando /startGuess rimarrà attivo, ma non darà punti.
 
+Dopo che l'API di Last.fm è diventata a pagamento, il bot è stato migrato a ListenBrainz.
 Per aggiungere i vostri profili dai possibili random /setListenBrainz NomeUtente""")
 
 # Segnala quando il bot crasha, con motivo del crash
