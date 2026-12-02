@@ -70,10 +70,15 @@ def alter_column(tabella: str, colonna: str, tipo: Field):
 
 def _migrate_lastfm_to_listenbrainz():
     with db.atomic():
-        for table_name in ("utente", "utentefmguess"):
-            cols = {row[1] for row in db.execute_sql(f"PRAGMA table_info({table_name})").fetchall()}
-            if "lastfm" in cols and "listenbrainz" not in cols:
-                db.execute_sql(f"ALTER TABLE {table_name} RENAME COLUMN lastfm TO listenbrainz")
+        utente_cols = {row[1] for row in db.execute_sql("PRAGMA table_info(utente)").fetchall()}
+        if "lastfm" in utente_cols and "listenbrainz" not in utente_cols:
+            db.execute_sql("ALTER TABLE utente RENAME COLUMN lastfm TO listenbrainz")
+            db.execute_sql("UPDATE utente SET listenbrainz = NULL")
+
+        ufg_cols = {row[1] for row in db.execute_sql("PRAGMA table_info(utentefmguess)").fetchall()}
+        if "lastfm" in ufg_cols and "listenbrainz" not in ufg_cols:
+            db.execute_sql("ALTER TABLE utentefmguess RENAME COLUMN lastfm TO listenbrainz")
+            db.execute_sql("DELETE FROM utentefmguess")
 
 
 _migrate_lastfm_to_listenbrainz()
