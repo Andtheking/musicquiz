@@ -10,6 +10,18 @@ from models.models import Chat, ChatUserPoints, Utente
 from music import fetch_quiz_track
 from utils.log import log
 
+_active_quiz_chats: set[int] = set()
+_MAX_PROFILE_ATTEMPTS = 10
+
+
+async def _delete_message_safe(mex: Message | None) -> None:
+    if mex is None:
+        return
+    try:
+        await mex.delete()
+    except Exception:
+        pass
+
 
 async def sendQuizJob(context: ContextTypes.DEFAULT_TYPE):
     if datetime.now().hour < 7:
@@ -19,11 +31,12 @@ async def sendQuizJob(context: ContextTypes.DEFAULT_TYPE):
     s = asyncio.Semaphore(3)
     eligible_chats = [
         chat for chat in Chat.select()
-        if chat.automatic_quizzes and not chat.guessing
+        if chat.automatic_quizzes and not chat.guessing and chat.id not in _active_quiz_chats
     ]
     log(f"[AutoQuiz] Avvio job automatico: {len(eligible_chats)} chat idonee.")
 
     for chat in eligible_chats:
+        _active_quiz_chats.add(chat.id)
         asyncio.create_task(sendQuiz(context, chat, s))
 
 
@@ -33,14 +46,21 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
     wrong: list[int] = []
     r = None
     chat_user: Utente | None = None
+    attempts = 0
 
     try:
-        while not ok:
+        while not ok and attempts < _MAX_PROFILE_ATTEMPTS:
+            attempts += 1
             chat_user = (
                 Utente
                 .select()
                 .join(ChatUserPoints)
-                .where((Utente.listenbrainz != None) & (ChatUserPoints.chat == chat) & (Utente.id.not_in(wrong)))
+                .where(
+                    (Utente.listenbrainz.is_null(False))
+                    & (Utente.listenbrainz != "")
+                    & (ChatUserPoints.chat == chat)
+                    & (Utente.id.not_in(wrong))
+                )
                 .order_by(fn.RANDOM())
                 .limit(1)
                 .get_or_none()
@@ -52,22 +72,16 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
                     f"(profili falliti in questo giro: {len(wrong)}).",
                     tipo="warning",
                 )
-                if mex is not None:
-                    try:
-                        await mex.delete()
-                    except Exception:
-                        pass
-                chat.guessing = False
-                chat.save()
-                return
+                break
 
             log(
-                f"[AutoQuiz] Chat {chat.title} ({chat.id}): tentativo fetch per utente "
-                f"{chat_user.username} ({chat_user.id}), profilo ListenBrainz '{chat_user.listenbrainz}'."
+                f"[AutoQuiz] Chat {chat.title} ({chat.id}) [tentativo {attempts}/{_MAX_PROFILE_ATTEMPTS}]: "
+                f"fetch per utente {chat_user.username} ({chat_user.id}), profilo ListenBrainz '{chat_user.listenbrainz}'."
             )
 
             async with sem:
-                mex = await context.bot.send_message(chat_id=chat.id, text="⏳")
+                if mex is None:
+                    mex = await context.bot.send_message(chat_id=chat.id, text="⏳")
                 r, error_reason = await fetch_quiz_track(chat_user.listenbrainz)
 
                 if r is None:
@@ -77,20 +91,24 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
                         tipo="warning",
                     )
                     wrong.append(chat_user.id)
-                    try:
-                        await mex.delete()
-                        mex = None
-                    except Exception:
-                        pass
                 else:
                     ok = True
-                    try:
-                        await mex.delete()
-                        mex = None
-                    except Exception:
-                        pass
                     chat.guessing = True
                     chat.save()
+
+        await _delete_message_safe(mex)
+        mex = None
+
+        if not ok or r is None or chat_user is None:
+            if attempts >= _MAX_PROFILE_ATTEMPTS and not ok:
+                log(
+                    f"[AutoQuiz] Raggiunto il limite massimo di tentativi ({_MAX_PROFILE_ATTEMPTS}) "
+                    f"per la chat {chat.title} ({chat.id}). Quiz annullato.",
+                    tipo="warning",
+                )
+            chat.guessing = False
+            chat.save()
+            return
 
         track, file = r
 
@@ -134,14 +152,12 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
             tipo="error",
             exc_info=e,
         )
-        if mex is not None:
-            try:
-                await mex.delete()
-            except Exception:
-                pass
+        await _delete_message_safe(mex)
         chat.guessing = False
         chat.points = False
         chat.save()
+    finally:
+        _active_quiz_chats.discard(chat.id)
 
 
 async def time_limit(context: ContextTypes.DEFAULT_TYPE):
