@@ -40,7 +40,13 @@ async def sendQuizJob(context: ContextTypes.DEFAULT_TYPE):
         asyncio.create_task(sendQuiz(context, chat, s))
 
 
-async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.Semaphore):
+async def sendQuiz(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat: Chat,
+    sem: asyncio.Semaphore,
+    award_points: bool = True,
+    notify_on_empty: bool = False,
+):
     ok = False
     mex: Message | None = None
     wrong: list[int] = []
@@ -108,6 +114,14 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
                 )
             chat.guessing = False
             chat.save()
+            if notify_on_empty:
+                try:
+                    await context.bot.send_message(
+                        chat_id=chat.id,
+                        text="Non ho trovato nessun profilo ListenBrainz valido tra i membri di questo gruppo.",
+                    )
+                except Exception:
+                    pass
             return
 
         track, file = r
@@ -133,7 +147,7 @@ async def sendQuiz(context: ContextTypes.DEFAULT_TYPE, chat: Chat, sem: asyncio.
             chat.save()
             return
 
-        chat.points = True
+        chat.points = award_points
         chat.solution_title = '\n'.join(track[0])
         chat.solution_artist = '\n'.join(track[1])
         chat.guessing_from_who = chat_user.listenbrainz

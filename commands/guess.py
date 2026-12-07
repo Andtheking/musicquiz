@@ -4,7 +4,7 @@ from telegram import Message, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-from jobs.sendQuiz import time_limit
+from jobs.sendQuiz import _active_quiz_chats, sendQuiz, time_limit
 from models.models import Chat, Utente
 from music import fetch_quiz_track
 from utils.answerMessage import rispondi
@@ -160,3 +160,19 @@ async def stopGuess_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _cancel_quiz_job(context, chat_db.job_id)
     chat_db.job_id = None
     chat_db.save()
+
+
+async def randomGuess_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_db: Chat = Chat.get_by_id(update.effective_chat.id)
+    if chat_db.guessing or chat_db.id in _active_quiz_chats:
+        await rispondi(update.effective_message, "È già in corso un quiz")
+        return
+
+    log(
+        f"[randomGuess] Quiz random senza punti richiesto da {update.effective_user.name} "
+        f"({update.effective_user.id}) nella chat {chat_db.title} ({chat_db.id})."
+    )
+    _active_quiz_chats.add(chat_db.id)
+    asyncio.create_task(
+        sendQuiz(context, chat_db, asyncio.Semaphore(3), award_points=False, notify_on_empty=True)
+    )

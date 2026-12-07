@@ -8,7 +8,7 @@ from commands.admin import addAdmin, removeAdmin
 from commands.autoQuiz import switchQuizMode
 from commands.doAlways import middleware
 from commands.fmuser import setListenBrainzUser
-from commands.guess import startGuess_command, stopGuess_command
+from commands.guess import randomGuess_command, startGuess_command, stopGuess_command
 from commands.points import getClassifica, getOtherPoints, getPoints
 from config import config
 
@@ -29,6 +29,7 @@ async def help(update: Update, context: ContextTypes.DEFAULT_TYPE): # /help
     await update.message.reply_text("""Una volta ogni 2 ore sarà mandata una canzone da un profilo a caso di quelli registrati al bot.
 2 punti se si indovina una canzone di un profilo altrui, 1 punto se si indovina una propria canzone.
 Il comando /startGuess rimarrà attivo, ma non darà punti.
+Puoi anche usare /randomGuess per avviare subito un quiz da un profilo a caso del gruppo (senza punti).
 
 Dopo che l'API di Last.fm è diventata a pagamento, il bot è stato migrato a ListenBrainz.
 Per aggiungere i vostri profili dai possibili random /setListenBrainz NomeUtente""")
@@ -63,6 +64,7 @@ def main():
         "addAdmin": MessageHandler(message_handler_as_command('addAdmin','(?P<candidate>.+)?'), middleware(addAdmin)),
         "removeAdmin": MessageHandler(message_handler_as_command('removeAdmin','(?P<candidate>.+)?'), middleware(removeAdmin)),
         "startGuess": MessageHandler(message_handler_as_command('startGuess','(?P<username>.+)?'), middleware(startGuess_command)),
+        "randomGuess": MessageHandler(message_handler_as_command('randomGuess'), middleware(randomGuess_command)),
         "stopGuess": MessageHandler(message_handler_as_command('stopGuess'), middleware(stopGuess_command)),
         "setListenBrainzUser": MessageHandler(message_handler_as_command('setListenBrainz',"(?P<username>.+)?"), middleware(setListenBrainzUser)),
         "setLastFmUser": MessageHandler(message_handler_as_command('setLastFm',"(?P<username>.+)?"), middleware(setListenBrainzUser)),
