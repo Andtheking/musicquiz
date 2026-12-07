@@ -61,7 +61,7 @@ def _extract_lb_error_details(resp: requests.Response) -> str:
     return text[:300] if text else (resp.reason or "Errore sconosciuto")
 
 
-def random_track(username: str, token: str | None = None) -> tuple[str, str] | None:
+def fetch_unique_tracks(username: str, token: str | None = None) -> list[tuple[str, str]]:
     url = f"{LISTENBRAINZ_API_BASE}/user/{quote(username, safe='')}/listens"
     headers = {"Accept": "application/json"}
     if token:
@@ -87,7 +87,7 @@ def random_track(username: str, token: str | None = None) -> tuple[str, str] | N
             f"[ListenBrainz] Nessun ascolto recente restituito per '{username}' (account senza ascolti).",
             tipo="warning",
         )
-        return None
+        return []
 
     unique_tracks: list[tuple[str, str]] = []
     seen_tracks: set[tuple[str, str]] = set()
@@ -113,13 +113,21 @@ def random_track(username: str, token: str | None = None) -> tuple[str, str] | N
             f"(ricevuti={len(listens)}, scartati={skipped}).",
             tipo="warning",
         )
-        return None
+        return []
 
-    chosen_title, chosen_artist = random.choice(unique_tracks)
     log(
         f"[ListenBrainz] Profilo '{username}': ricevuti {len(listens)} ascolti recenti "
-        f"({len(unique_tracks)} unici, {skipped} scartati). Estratta: '{chosen_title}' - '{chosen_artist}'."
+        f"({len(unique_tracks)} unici, {skipped} scartati)."
     )
+    return unique_tracks
+
+
+def random_track(username: str, token: str | None = None) -> tuple[str, str] | None:
+    tracks = fetch_unique_tracks(username, token=token)
+    if not tracks:
+        return None
+    chosen_title, chosen_artist = random.choice(tracks)
+    log(f"[ListenBrainz] Estratta per '{username}': '{chosen_title}' - '{chosen_artist}'.")
     return (chosen_title, chosen_artist)
 
 
@@ -195,63 +203,17 @@ def cut_random_15s(file_path: str, output_path: str):
     log(f"[Audio] Tagliati 15s da '{file_path}' ({start_time}ms-{end_time}ms su {duration}ms).", tipo="debug")
 
 
-def _fetch_listenbrainz_track_sync(username: str) -> tuple[str, str] | None:
+def _fetch_listenbrainz_tracks_sync(username: str) -> list[tuple[str, str]]:
     token = (os.getenv("LISTENBRAINZ_TOKEN") or "").strip() or None
-    return random_track(username, token=token)
+    return fetch_unique_tracks(username, token=token)
 
 
-async def fetch_quiz_track(username: str) -> tuple[tuple | None, str | None]:
-    if not username or not str(username).strip():
-        reason = "Username ListenBrainz vuoto o nullo"
-        log(f"[ListenBrainz] {reason} passato a fetch_quiz_track().", tipo="warning")
-        return None, reason
-
-    username = str(username).strip()
-    log(f"[ListenBrainz] Avvio fetch profilo '{username}'...")
-
-    try:
-        track = await asyncio.to_thread(_fetch_listenbrainz_track_sync, username)
-    except ListenBrainzError as e:
-        hint = _LISTENBRAINZ_HTTP_ERROR_HINTS.get(e.status_code, "Errore API ListenBrainz")
-        is_user_error = e.status_code in _USER_CAUSED_HTTP_STATUSES
-        reason = f"ListenBrainz HTTP {e.status_code} ({hint}): {e.details}"
-        log(
-            f"[ListenBrainz] {reason} [profilo='{username}']",
-            send_with_bot=not is_user_error,
-            tipo="warning" if is_user_error else "error",
-        )
-        return None, reason
-    except requests.exceptions.Timeout as e:
-        reason = f"Timeout richiesta ListenBrainz: {e}"
-        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
-        return None, reason
-    except requests.exceptions.RequestException as e:
-        reason = f"Errore di rete ListenBrainz ({type(e).__name__}): {e}"
-        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
-        return None, reason
-    except ValueError as e:
-        reason = f"Risposta JSON non valida da ListenBrainz: {e}"
-        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
-        return None, reason
-    except Exception as e:
-        reason = f"Errore imprevisto ({type(e).__name__}): {e}"
-        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
-        return None, reason
-
-    if track is None:
-        return None, "Nessun ascolto recente disponibile su questo profilo ListenBrainz"
-
-    yt = YTMusic()
-    ydl_opts = {
-        'outtmpl': 'music/%(title)s.%(ext)s',
-        'format': 'bestaudio[abr<=128]/best',
-        'postprocessors': [{
-            'key': 'FFmpegExtractAudio',
-            'preferredcodec': 'mp3',
-            'preferredquality': '5',
-        }],
-    }
-
+async def _prepare_audio_for_track(
+    track: tuple[str, str],
+    username: str,
+    yt: YTMusic,
+    ydl_opts: dict,
+) -> tuple[tuple | None, str | None]:
     try:
         search_results = await asyncio.to_thread(search_youtube_music, track[0], track[1], yt)
     except Exception as e:
@@ -327,6 +289,70 @@ async def fetch_quiz_track(username: str) -> tuple[tuple | None, str | None]:
 
     log(f"[Quiz] Traccia pronta per '{username}': '{track[0]}' - '{track[1]}' ({file_path})")
     return (formatted_track, file_path), None
+
+
+async def fetch_quiz_track(username: str) -> tuple[tuple | None, str | None]:
+    if not username or not str(username).strip():
+        reason = "Username ListenBrainz vuoto o nullo"
+        log(f"[ListenBrainz] {reason} passato a fetch_quiz_track().", tipo="warning")
+        return None, reason
+
+    username = str(username).strip()
+    log(f"[ListenBrainz] Avvio fetch profilo '{username}'...")
+
+    try:
+        unique_tracks = await asyncio.to_thread(_fetch_listenbrainz_tracks_sync, username)
+    except ListenBrainzError as e:
+        hint = _LISTENBRAINZ_HTTP_ERROR_HINTS.get(e.status_code, "Errore API ListenBrainz")
+        is_user_error = e.status_code in _USER_CAUSED_HTTP_STATUSES
+        reason = f"ListenBrainz HTTP {e.status_code} ({hint}): {e.details}"
+        log(
+            f"[ListenBrainz] {reason} [profilo='{username}']",
+            send_with_bot=not is_user_error,
+            tipo="warning" if is_user_error else "error",
+        )
+        return None, reason
+    except requests.exceptions.Timeout as e:
+        reason = f"Timeout richiesta ListenBrainz: {e}"
+        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
+        return None, reason
+    except requests.exceptions.RequestException as e:
+        reason = f"Errore di rete ListenBrainz ({type(e).__name__}): {e}"
+        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
+        return None, reason
+    except ValueError as e:
+        reason = f"Risposta JSON non valida da ListenBrainz: {e}"
+        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
+        return None, reason
+    except Exception as e:
+        reason = f"Errore imprevisto ({type(e).__name__}): {e}"
+        log(f"[ListenBrainz] {reason} [profilo='{username}']", send_with_bot=True, tipo="error", exc_info=e)
+        return None, reason
+
+    if not unique_tracks:
+        return None, "Nessun ascolto recente disponibile su questo profilo ListenBrainz"
+
+    yt = YTMusic()
+    ydl_opts = {
+        'outtmpl': 'music/%(title)s.%(ext)s',
+        'format': 'bestaudio[abr<=128]/best',
+        'postprocessors': [{
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': 'mp3',
+            'preferredquality': '5',
+        }],
+    }
+
+    candidates = random.sample(unique_tracks, k=min(3, len(unique_tracks)))
+    last_reason = None
+    for idx, track in enumerate(candidates, start=1):
+        log(f"[ListenBrainz] Tentativo brano {idx}/{len(candidates)} per '{username}': '{track[0]}' - '{track[1]}'.")
+        prepared, reason = await _prepare_audio_for_track(track, username, yt, ydl_opts)
+        if prepared is not None:
+            return prepared, None
+        last_reason = reason
+
+    return None, last_reason
 
 
 async def Main(username: str):
